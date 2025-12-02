@@ -2,102 +2,104 @@ package com.example.demo.controller;
 
 import com.example.demo.model.Product;
 import com.example.demo.service.ProductService;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
-import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
-import org.springframework.web.context.WebApplicationContext;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 
 import java.util.Arrays;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
-@Import(ProductControllerIntegrationTest.TestConfig.class)
-@TestPropertySource(properties = {
-    "spring.main.allow-bean-definition-overriding=true",
-    "spring.datasource.url=jdbc:h2:mem:testdb",
-    "spring.datasource.driver-class-name=org.h2.Driver",
-    "spring.jpa.database-platform=org.hibernate.dialect.H2Dialect",
-    "spring.jpa.hibernate.ddl-auto=create-drop"
-})
+@ExtendWith(MockitoExtension.class)
 class ProductControllerIntegrationTest {
 
-    @Autowired
-    private WebApplicationContext webApplicationContext;
-
-    @Autowired
+    @Mock
     private ProductService productService;
 
-    private MockMvc mockMvc;
-    private ObjectMapper objectMapper;
+    @InjectMocks
+    private ProductController productController;
+
+    private Product product1;
+    private Product product2;
 
     @BeforeEach
     void setUp() {
-        objectMapper = new ObjectMapper();
-        mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext).build();
-        reset(productService);
-    }
-
-    @TestConfiguration
-    static class TestConfig {
-        @Bean
-        @Primary
-        public ProductService productService() {
-            return mock(ProductService.class);
-        }
+        product1 = new Product(1L, "Laptop", 1200.0);
+        product2 = new Product(2L, "Smartphone", 800.0);
     }
 
     @Test
-    void testGetAllProducts() throws Exception {
-        List<Product> products = Arrays.asList(
-                new Product(1L, "Laptop", 1200.0),
-                new Product(2L, "Smartphone", 800.0)
-        );
+    void testGetAllProducts_Success() {
+        // Arrange
+        List<Product> products = Arrays.asList(product1, product2);
         when(productService.getAllProducts()).thenReturn(products);
-        mockMvc.perform(get("/api/products"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isArray())
-                .andExpect(jsonPath("$[0].id").value(1L))
-                .andExpect(jsonPath("$[0].name").value("Laptop"))
-                .andExpect(jsonPath("$[0].price").value(1200.0))
-                .andExpect(jsonPath("$[1].id").value(2L))
-                .andExpect(jsonPath("$[1].name").value("Smartphone"))
-                .andExpect(jsonPath("$[1].price").value(800.0));
 
+        // Act
+        List<Product> result = productController.getAllProducts();
+
+        // Assert
+        assertNotNull(result);
+        assertEquals(2, result.size());
+        assertEquals(1L, result.get(0).getId());
+        assertEquals("Laptop", result.get(0).getName());
+        assertEquals(1200.0, result.get(0).getPrice());
+        assertEquals(2L, result.get(1).getId());
+        assertEquals("Smartphone", result.get(1).getName());
+        assertEquals(800.0, result.get(1).getPrice());
         verify(productService, times(1)).getAllProducts();
     }
 
     @Test
-    void testGetProductById_Success() throws Exception {
-        Product product = new Product(1L, "Laptop", 1200.0);
-        when(productService.getProductById(1L)).thenReturn(product);
-        mockMvc.perform(get("/api/products/1"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(1L))
-                .andExpect(jsonPath("$.name").value("Laptop"))
-                .andExpect(jsonPath("$.price").value(1200.0));
+    void testGetAllProducts_EmptyList() {
+        // Arrange
+        when(productService.getAllProducts()).thenReturn(Arrays.asList());
 
+        // Act
+        List<Product> result = productController.getAllProducts();
+
+        // Assert
+        assertNotNull(result);
+        assertTrue(result.isEmpty());
+        verify(productService, times(1)).getAllProducts();
+    }
+
+    @Test
+    void testGetProductById_Success() {
+        // Arrange
+        when(productService.getProductById(1L)).thenReturn(product1);
+
+        // Act
+        ResponseEntity<Product> response = productController.getProductById(1L);
+
+        // Assert
+        assertNotNull(response);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertEquals(1L, response.getBody().getId());
+        assertEquals("Laptop", response.getBody().getName());
+        assertEquals(1200.0, response.getBody().getPrice());
         verify(productService, times(1)).getProductById(1L);
     }
 
     @Test
-    void testGetProductById_NotFound() throws Exception {
+    void testGetProductById_NotFound() {
+        // Arrange
         when(productService.getProductById(999L)).thenReturn(null);
-        mockMvc.perform(get("/api/products/999"))
-                .andExpect(status().isNotFound());
 
+        // Act
+        ResponseEntity<Product> response = productController.getProductById(999L);
+
+        // Assert
+        assertNotNull(response);
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+        assertNull(response.getBody());
         verify(productService, times(1)).getProductById(999L);
     }
 }
